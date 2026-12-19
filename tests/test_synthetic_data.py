@@ -4,6 +4,7 @@ import pytest
 from src.attribution import BENCHMARK_RESIDUAL, sector_allocation
 from src.performance import compare_performance
 from src.portfolio import backtest_equal_weight, backtest_prior_year_winners
+from src.reporting import prior_year_winners_report, strategy_report
 from src.synthetic_data import make_synthetic_market_data
 
 
@@ -47,3 +48,28 @@ def test_synthetic_market_supports_both_strategies_and_attribution():
     assert effects[BENCHMARK_RESIDUAL] == pytest.approx(0, abs=1e-10)
     assert effects.sum() == pytest.approx(equal_comparison.daily_cumulative_returns["Gap"].iloc[-1])
     assert not winners.selections.empty
+
+
+def test_synthetic_reports_use_the_existing_results_layout():
+    market_data = make_synthetic_market_data()
+    benchmark = market_data.daily_levels["S&P 500"]
+    equal_weight = backtest_equal_weight(market_data)
+    comparison = compare_performance(equal_weight.growth, benchmark)
+    effects = sector_allocation(market_data, equal_weight, comparison)
+    winners = backtest_prior_year_winners(market_data, top_n=3)
+    winners_comparison = compare_performance(winners.portfolio.growth, benchmark)
+
+    for render, arguments, options in (
+        (strategy_report, (market_data, equal_weight, comparison, effects), {}),
+        (prior_year_winners_report, (winners_comparison,), {"top_n": 3}),
+    ):
+        default_report = render(*arguments, annual_risk_free_rate=0.0, **options)
+        synthetic_report = render(*arguments, annual_risk_free_rate=0.0, synthetic=True, **options)
+
+        assert "S&amp;P 500" in default_report
+        assert "Simulated data" in synthetic_report
+        assert "Synthetic benchmark" in synthetic_report
+        assert "Bloomberg" not in synthetic_report
+        assert "S&amp;P 500" not in synthetic_report
+        for element in ("<details>", "<table", "<img"):
+            assert default_report.count(element) == synthetic_report.count(element)

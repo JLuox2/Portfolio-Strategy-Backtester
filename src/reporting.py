@@ -45,22 +45,24 @@ def strategy_report(
     *,
     annual_risk_free_rate: float,
     sector_date: str | None = None,
+    synthetic: bool = False,
 ) -> str:
     """Render the backtest, comparison, and attribution already calculated in the notebook."""
+    benchmark_name = "Synthetic benchmark" if synthetic else "S&P 500"
     daily = comparison.daily_cumulative_returns
     sectors = effects.drop(BENCHMARK_RESIDUAL).sort_values(ascending=False)
     selected_day = daily.index[-1] if sector_date is None else pd.Timestamp(sector_date)
     details = (
-        _allocation_details(sectors, effects[BENCHMARK_RESIDUAL], daily["Gap"].iloc[-1]),
-        _comparison_details(comparison, "Equal-weight"),
-        _return_history(comparison),
-        _daily_sector_detail(market_data, portfolio, selected_day),
-        _data_details(market_data),
+        _allocation_details(sectors, effects[BENCHMARK_RESIDUAL], daily["Gap"].iloc[-1], benchmark_name, synthetic),
+        _comparison_details(comparison, "Equal-weight", benchmark_name),
+        _return_history(comparison, benchmark_name),
+        _daily_sector_detail(market_data, portfolio, selected_day, benchmark_name),
+        _data_details(market_data, benchmark_name, synthetic),
     )
     return f"""
 {REPORT_STYLE}
 <article class="portfolio-report" aria-label="Equal-weight sector strategy report">
-  {_overview(comparison, "Equal-weight", "Equal-weight sectors vs. the S&P 500", annual_risk_free_rate)}
+  {_overview(comparison, "Equal-weight", f"Equal-weight sectors vs. the {benchmark_name}", annual_risk_free_rate, benchmark_name, synthetic)}
   <p>{_sector_highlights(sectors)}</p>
   {"".join(details)}
 </article>
@@ -73,16 +75,18 @@ def prior_year_winners_report(
     top_n: int,
     annual_risk_free_rate: float,
     rank_ic: pd.Series | None = None,
+    synthetic: bool = False,
 ) -> str:
     """Render the prior-year winners' scorecard, signal summary, and return history."""
     strategy_name = f"Top {top_n} sectors" if top_n > 1 else "Top sector"
+    benchmark_name = "Synthetic benchmark" if synthetic else "S&P 500"
     return f"""
 {REPORT_STYLE}
 <article class="portfolio-report" aria-label="Prior-year sector winners strategy report">
-  {_overview(comparison, strategy_name, "Prior-year sector winners vs. the S&P 500", annual_risk_free_rate)}
+  {_overview(comparison, strategy_name, f"Prior-year sector winners vs. the {benchmark_name}", annual_risk_free_rate, benchmark_name, synthetic)}
   {_rank_ic_summary(rank_ic) if rank_ic is not None else ""}
-  {_comparison_details(comparison, strategy_name)}
-  {_return_history(comparison)}
+  {_comparison_details(comparison, strategy_name, benchmark_name)}
+  {_return_history(comparison, benchmark_name)}
 </article>
 """
 
@@ -104,7 +108,8 @@ def _rank_ic_summary(rank_ic: pd.Series) -> str:
 
 
 def _overview(
-    comparison: PerformanceComparison, strategy_name: str, title: str, annual_risk_free_rate: float
+    comparison: PerformanceComparison, strategy_name: str, title: str, annual_risk_free_rate: float,
+    benchmark_name: str, synthetic: bool,
 ) -> str:
     daily = comparison.daily_cumulative_returns
     first, last = daily.index[[0, -1]]
@@ -117,25 +122,26 @@ def _overview(
             "Sharpe ratio": metrics["Sharpe ratio"].map("{:.2f}".format, na_action="ignore"),
             "Max drawdown": metrics["Max drawdown"].map("{:.2%}".format),
         }
-    ).T.rename(columns={"Portfolio": strategy_name})
+    ).T.rename(columns={"Portfolio": strategy_name, "S&P 500": benchmark_name})
+    provenance = "Simulated data · " if synthetic else ""
     return f"""
   <header>
     <h2>{escape(title)}</h2>
-    <p class="report-meta">{first:%b %d, %Y} to {last:%b %d, %Y} · USD total returns · Cash rate {annual_risk_free_rate:.2%} · Before trading costs</p>
-    <p><strong>{_takeaway(cumulative["Gap"], metrics["Max drawdown"], strategy_name)}</strong></p>
+    <p class="report-meta">{provenance}{first:%b %d, %Y} to {last:%b %d, %Y} · USD total returns · Cash rate {annual_risk_free_rate:.2%} · Before trading costs</p>
+    <p><strong>{_takeaway(cumulative["Gap"], metrics["Max drawdown"], strategy_name, benchmark_name)}</strong></p>
   </header>
   <div class="report-overview">
     <div class="report-scorecard">{_table(scorecard)}</div>
-    <figure class="report-chart">{_chart(comparison.monthly_cumulative_returns, strategy_name)}</figure>
+    <figure class="report-chart">{_chart(comparison.monthly_cumulative_returns, strategy_name, benchmark_name)}</figure>
   </div>
 """
 
 
-def _chart(monthly: pd.DataFrame, strategy_name: str) -> str:
+def _chart(monthly: pd.DataFrame, strategy_name: str, benchmark_name: str) -> str:
     figure = Figure(figsize=(7.1, 3.05), layout="constrained", facecolor="white")
     returns, gap = figure.subplots(2, 1, sharex=True, height_ratios=[2, 1])
     returns.plot(monthly.index, monthly["Portfolio"], label=strategy_name, color="#087F75")
-    returns.plot(monthly.index, monthly["S&P 500"], label="S&P 500", color="#354A67", linestyle="--")
+    returns.plot(monthly.index, monthly["S&P 500"], label=benchmark_name, color="#354A67", linestyle="--")
     returns.set_ylabel("Cumulative return")
     returns.yaxis.set_major_formatter(PercentFormatter(1))
     returns.legend(frameon=False, fontsize=9)
@@ -157,13 +163,13 @@ def _chart(monthly: pd.DataFrame, strategy_name: str) -> str:
     return f'<img src="data:image/png;base64,{encoded}" alt="Cumulative total returns for both series above the portfolio-minus-benchmark gap">'
 
 
-def _takeaway(return_gap: float, drawdowns: pd.Series, strategy_name: str) -> str:
+def _takeaway(return_gap: float, drawdowns: pd.Series, strategy_name: str, benchmark_name: str) -> str:
     gap = round(100 * return_gap, 2)
     depth = round(100 * (drawdowns["S&P 500"] - drawdowns["Portfolio"]), 2)
-    result = "matched the S&amp;P 500's cumulative return"
+    result = f"matched the {escape(benchmark_name)}'s cumulative return"
     if gap:
         direction = "beat" if gap > 0 else "trailed"
-        result = f"{direction} the S&amp;P 500 by {abs(gap):.2f} pp"
+        result = f"{direction} the {escape(benchmark_name)} by {abs(gap):.2f} pp"
     drawdown = "had the same max drawdown"
     if depth:
         direction = "deeper" if depth > 0 else "shallower"
@@ -180,20 +186,23 @@ def _sector_highlights(sectors: pd.Series) -> str:
     return " &nbsp;|&nbsp; ".join(highlights) or "Sector allocation effects round to zero."
 
 
-def _allocation_details(sectors: pd.Series, residual: float, total_gap: float) -> str:
+def _allocation_details(
+    sectors: pd.Series, residual: float, total_gap: float, benchmark_name: str, synthetic: bool,
+) -> str:
     totals = pd.Series(
         {"Total sector allocation": sectors.sum(), BENCHMARK_RESIDUAL: residual, "Cumulative return gap": total_gap}
     )
     values = pd.concat([sectors, totals]).map(_pp).rename("Effect").to_frame()
     values.index.name = "Sector or reconciliation"
+    benchmark_source = "" if synthetic else "published "
     return _details(
-        "Sector attribution vs. the S&P 500",
+        f"Sector attribution vs. the {benchmark_name}",
         "<p>Brinson–Fachler sector allocation effects are linked across the selected dates. "
-        "The residual reconciles the sectors to the published S&amp;P 500 return.</p>" + _table(values),
+        f"The residual reconciles the sectors to the {benchmark_source}{escape(benchmark_name)} return.</p>" + _table(values),
     )
 
 
-def _comparison_details(comparison: PerformanceComparison, strategy_name: str) -> str:
+def _comparison_details(comparison: PerformanceComparison, strategy_name: str, benchmark_name: str) -> str:
     metrics = comparison.risk_metrics
     drawdowns = metrics[["Drawdown peak", "Drawdown trough"]].apply(lambda dates: dates.dt.strftime("%Y-%m-%d"))
     drawdowns["Max drawdown"] = metrics["Max drawdown"].map("{:.2%}".format)
@@ -206,13 +215,13 @@ def _comparison_details(comparison: PerformanceComparison, strategy_name: str) -
     )
     return _details(
         "Drawdowns and benchmark comparisons",
-        "<h3>Worst drawdowns</h3>" + _table(drawdowns.rename(index={"Portfolio": strategy_name}))
+        "<h3>Worst drawdowns</h3>" + _table(drawdowns.rename(index={"Portfolio": strategy_name, "S&P 500": benchmark_name}))
         + "<h3>Largest cumulative lead and lag</h3>" + _table(extremes)
         + "<h3>Outperformance counts</h3>" + _table(counts),
     )
 
 
-def _return_history(comparison: PerformanceComparison) -> str:
+def _return_history(comparison: PerformanceComparison, benchmark_name: str) -> str:
     yearly = comparison.calendar_year_returns.copy()
     yearly["Start close"] = yearly["Start close"].dt.strftime("%Y-%m-%d")
     yearly["End close"] = yearly["End close"].dt.strftime("%Y-%m-%d")
@@ -224,7 +233,8 @@ def _return_history(comparison: PerformanceComparison) -> str:
         table["Portfolio"] = table["Portfolio"].map("{:.2%}".format)
         table["S&P 500"] = table["S&P 500"].map("{:.2%}".format)
         table["Gap"] = table["Gap"].map(_pp)
-    yearly = yearly.rename(columns={"Full year": "Coverage"})
+    yearly = yearly.rename(columns={"Full year": "Coverage", "S&P 500": benchmark_name})
+    monthly = monthly.rename(columns={"S&P 500": benchmark_name})
     return _details(
         "Calendar-year and recent monthly returns",
         "<h3>Calendar-year returns</h3>" + _table(yearly)
@@ -232,7 +242,9 @@ def _return_history(comparison: PerformanceComparison) -> str:
     )
 
 
-def _daily_sector_detail(market_data: MarketData, portfolio: PortfolioBacktest, date: pd.Timestamp) -> str:
+def _daily_sector_detail(
+    market_data: MarketData, portfolio: PortfolioBacktest, date: pd.Timestamp, benchmark_name: str,
+) -> str:
     if date not in portfolio.daily_returns.index:
         raise ValueError("Choose a sector detail date that is a trading close after the initial backtest close.")
     benchmark = market_data.daily_levels["S&P 500"].pct_change(fill_method=None).loc[date]
@@ -246,31 +258,35 @@ def _daily_sector_detail(market_data: MarketData, portfolio: PortfolioBacktest, 
     ).loc[portfolio.sector_contributions.loc[date].sort_values(ascending=False).index]
     return _details(
         f"Daily sector contributions · {date:%b %d, %Y}",
-        f"<p>Equal-weight {portfolio_return:+.2%} · S&amp;P 500 {benchmark:+.2%} "
+        f"<p>Equal-weight {portfolio_return:+.2%} · {escape(benchmark_name)} {benchmark:+.2%} "
         f"· Gap {_pp(portfolio_return - benchmark)}</p>" + _table(table),
     )
 
 
-def _data_details(market_data: MarketData) -> str:
+def _data_details(market_data: MarketData, benchmark_name: str, synthetic: bool) -> str:
     coverage = pd.DataFrame(
         [
             (len(values), values.shape[1], values.index[0].date(), values.index[-1].date())
             for values in (market_data.daily_levels, market_data.benchmark_weights)
         ],
-        index=["Daily total-return levels", "Monthly S&P 500 sector weights"],
+        index=["Daily total-return levels", f"Monthly {benchmark_name} sector weights"],
         columns=["Observations", "Series", "First close", "Last close"],
     )
     weight_dates = market_data.weight_source_dates
+    if synthetic:
+        weight_dates = weight_dates.rename("Synthetic date")
     adjusted = weight_dates[weight_dates.ne(weight_dates.index)].rename_axis("Trading close").reset_index()
     adjustments = "<p>All weight snapshots match trading month-end dates.</p>"
     if not adjusted.empty:
         adjustments = "<h3>Weight snapshots aligned to the trading month-end</h3>" + _table(adjusted, index=False)
+    source = "Simulated" if synthetic else "Bloomberg"
+    levels = market_data.daily_levels.head(3).round(2).rename(columns={"S&P 500": benchmark_name})
     return _details(
         "Data coverage and methodology",
-        "<p>Bloomberg total-return levels and sector weights in USD. The strategy resets to equal sector weights "
+        f"<p>{source} total-return levels and sector weights in USD. The strategy resets to equal sector weights "
         "at each month-end close. CAGR uses windows of at least one year. Sharpe uses daily excess returns "
         "and 252 trading days per year. Drawdowns use daily closes.</p>" + _table(coverage) + adjustments
-        + "<h3>First three daily index observations</h3>" + _table(market_data.daily_levels.head(3).round(2))
+        + "<h3>First three daily index observations</h3>" + _table(levels)
         + "<h3>First three sector weight snapshots (%)</h3>"
         + _table(market_data.benchmark_weights.head(3).mul(100).round(2)),
     )

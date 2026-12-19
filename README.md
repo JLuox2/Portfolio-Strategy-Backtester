@@ -3,14 +3,14 @@
 A Python and Jupyter notebook research project for backtesting sector investment strategies, comparing performance and risk against the S&P 500, and explaining benchmark-relative returns through sector attribution.
 
 - [Research notebook](portfolio_comparison.ipynb) — strategy methodology, research questions and implementation.
-- [Synthetic demo](synthetic_demo.ipynb) — a fully worked example with charts, risk metrics, attribution and sector rankings.
+- [Synthetic demo](synthetic_demo.ipynb) — the research notebook's two Results sections with simulated inputs.
 - [Data input guide](docs/data-format.md) — required Excel layouts and instructions for supplying your own authorized market data.
 
 ## Sample results
 
-![Simulated portfolio performance comparing the equal-weight and prior-year winners strategies with a hypothetical benchmark](docs/synthetic-preview.png)
+![Equal-weight strategy's cumulative return and benchmark gap using simulated data](docs/synthetic-preview.png)
 
-The example uses independently generated fictional sector returns and benchmark weights. All demonstration results are synthetic and can be reproduced without supplying market data.
+This chart comes directly from the equal-weight Results report. Both strategies' full reports, including the original scorecards and tables, are available in the [synthetic demo](synthetic_demo.ipynb). All demonstration results use independently generated fictional data.
 
 ## Current strategies
 
@@ -45,6 +45,7 @@ To run the tests:
 | `portfolio_comparison.ipynb` | Research entries, strategy settings, analysis and results |
 | `synthetic_demo.ipynb` | Executed demonstration using fictional data |
 | `src/synthetic_data.py` | Reproducible simulation of sector index levels and benchmark weights |
+| `src/synthetic_demo.py` | Runs the existing report pipeline on the synthetic inputs |
 | `src/market_data.py` | Bloomberg Excel loading and validation |
 | `src/portfolio.py` | Strategy and portfolio simulations |
 | `src/performance.py` | Performance and risk comparisons |
