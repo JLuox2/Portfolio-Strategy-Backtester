@@ -1,0 +1,16 @@
+/.python/
+/.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ipynb_checkpoints/
+.env
+.env.*
+!.env.example
+/data/
+/outputs/
+*.xls
+*.xlsx
+*.xlsm
+*.xlsb
+*.local.ipynb
