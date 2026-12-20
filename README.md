@@ -58,4 +58,4 @@ Required inputs (USD):
 
 Refer to the [data input guide](docs/data-format.md) for more specific conventions and formats.
 
-Market data and generated results are kept locally and excluded from the repository.
+Market data and generated results are kept locally and excluded from the repo.
