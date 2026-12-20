@@ -8,9 +8,9 @@ A Python and Jupyter notebook research project for backtesting sector investment
 
 ## Sample results
 
-![Equal-weight strategy's cumulative return and benchmark gap using simulated data](docs/synthetic-preview.png)
+![Equal-weight Results report with its scorecard, return and gap chart, and expandable table headings](docs/synthetic-preview.png)
 
-This chart comes directly from the equal-weight Results report. Both strategies' full reports, including the original scorecards and tables, are available in the [synthetic demo](synthetic_demo.ipynb). All demonstration results use independently generated fictional data.
+This preview is a snapshot of the equal-weight Results report. The [synthetic demo](synthetic_demo.ipynb) includes the same report layout for both strategies. Run its cells to open the full reports with expandable tables. All demonstration results use independently generated fictional data.
 
 ## Current strategies
 
